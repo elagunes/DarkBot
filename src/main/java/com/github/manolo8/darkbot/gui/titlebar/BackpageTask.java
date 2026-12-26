@@ -2,6 +2,7 @@ package com.github.manolo8.darkbot.gui.titlebar;
 
 import com.github.manolo8.darkbot.Main;
 import com.github.manolo8.darkbot.extensions.util.Version;
+import com.github.manolo8.darkbot.utils.BackpageInstall;
 import com.github.manolo8.darkbot.utils.FileUtils;
 import com.github.manolo8.darkbot.utils.I18n;
 import com.github.manolo8.darkbot.utils.OSUtil;
@@ -20,18 +21,18 @@ import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.net.URL;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Comparator;
 import java.util.List;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipInputStream;
 
 public class BackpageTask extends Thread {
     private static final Path BACKPAGE_PATH = OSUtil.getDataPath("backpage");
     private static final Path VERSION_PATH = BACKPAGE_PATH.resolve(".version");
 
-    private static final String EXECUTABLE_NAME = "dark_backpage";
+    private static final String EXECUTABLE_NAME = BackpageInstall.EXECUTABLE_NAME;
     private static final String RELEASE_URL = "https://api.github.com/repos/darkbot-reloaded/DarkBackpage/releases/latest";
 
     private static final Timer VERSION_CHECK_TIMER = Timer.get(Time.HOUR * 12);
@@ -55,7 +56,15 @@ public class BackpageTask extends Thread {
     }
 
     public static Process createBrowser(String... args) throws IOException {
-        ProcessBuilder builder = new ProcessBuilder(BACKPAGE_PATH.resolve(EXECUTABLE_NAME).toAbsolutePath().toString());
+        Path executable = BackpageInstall.resolveExecutable(BACKPAGE_PATH);
+        if (!Files.exists(executable)) {
+            throw new IOException("DarkBackpage executable not found: " + executable);
+        }
+        if (!OSUtil.isWindows()) {
+            executable.toFile().setExecutable(true, false);
+        }
+
+        ProcessBuilder builder = new ProcessBuilder(executable.toAbsolutePath().toString());
         builder.command().addAll(List.of(args));
         return builder.start();
     }
@@ -147,36 +156,25 @@ public class BackpageTask extends Thread {
     private void downloadBackpage(JProgressBar progressBar, Asset asset) throws IOException {
         SwingUtilities.invokeLater(() -> progressBar.setIndeterminate(false));
 
-        try (ZipInputStream zis = new ZipInputStream(new BufferedInputStream(asset.openStream()))) {
-            int downloadedBytes = 0, progress = 0, partSize = asset.size / 50;
-
-            for (ZipEntry entry = zis.getNextEntry(); entry != null; entry = zis.getNextEntry()) {
-                Path to = BACKPAGE_PATH.resolve(entry.getName());
-
-                if (entry.isDirectory()) {
-                    Files.createDirectories(to);
-                    continue;
-                }
-
-                try (BufferedOutputStream bos = new BufferedOutputStream(Files.newOutputStream(to))) {
-                    double compressionRatio = (double) entry.getCompressedSize() / entry.getSize();
-
-                    int read;
-                    byte[] buffer = new byte[8192];
-                    while ((read = zis.read(buffer)) != -1) {
-                        bos.write(buffer, 0, read);
-
-                        downloadedBytes += (read * compressionRatio);
-                        int currentProgress = downloadedBytes / partSize;
-                        if (progress != currentProgress)
-                            setProgress(progressBar, progress = currentProgress);
-                    }
-
-                    if (OSUtil.isLinux() && to.getFileName().toString().startsWith(EXECUTABLE_NAME)) {
-                        to.toFile().setExecutable(true);
-                    }
-                }
+        Path tempZip = Files.createTempFile("dark-backpage-", ".zip");
+        try (InputStream in = new BufferedInputStream(asset.openStream());
+             OutputStream out = new BufferedOutputStream(Files.newOutputStream(tempZip))) {
+            int downloadedBytes = 0, progress = 0, partSize = Math.max(1, asset.size / 50);
+            byte[] buffer = new byte[8192];
+            int read;
+            while ((read = in.read(buffer)) != -1) {
+                out.write(buffer, 0, read);
+                downloadedBytes += read;
+                int currentProgress = downloadedBytes / partSize;
+                if (progress != currentProgress)
+                    setProgress(progressBar, progress = currentProgress);
             }
+        }
+
+        try {
+            BackpageInstall.extractZip(tempZip, BACKPAGE_PATH);
+        } finally {
+            Files.deleteIfExists(tempZip);
         }
     }
 
@@ -199,9 +197,11 @@ public class BackpageTask extends Thread {
         }
 
         public Asset getValidAsset() {
+            if (assets == null) return null;
             return assets.stream()
                     .filter(Asset::isSupported)
-                    .findFirst().orElse(null);
+                    .min(Comparator.comparingInt(Asset::preference))
+                    .orElse(null);
         }
     }
 
@@ -217,7 +217,11 @@ public class BackpageTask extends Thread {
 
         public boolean isSupported() {
             if (state == null || !state.equals("uploaded")) return false;
-            return downloadUrl.contains(OSUtil.getCurrentOs().getShortName() + "-x64.zip");
+            return BackpageInstall.matchesAssetUrl(downloadUrl);
+        }
+
+        public int preference() {
+            return BackpageInstall.assetPreference(downloadUrl);
         }
     }
 }

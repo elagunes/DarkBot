@@ -7,6 +7,7 @@ import com.github.manolo8.darkbot.extensions.plugins.PluginClassLoader;
 import com.github.manolo8.darkbot.gui.MainGui;
 import com.github.manolo8.darkbot.utils.LibSetup;
 import com.github.manolo8.darkbot.utils.LogUtils;
+import com.github.manolo8.darkbot.utils.OSUtil;
 import com.github.manolo8.darkbot.utils.StartupParams;
 import eu.darkbot.util.Popups;
 
@@ -67,6 +68,7 @@ public class Bot {
         LibSetup.setupLibraries();
         StartupParams params = new StartupParams(args);
 
+        OSUtil.logPlatformSupport();
         System.out.println("Starting DarkBot " + Main.VERSION);
         //noinspection ThrowableNotThrown
         Runtime.getRuntime().addShutdownHook(new Thread(() ->

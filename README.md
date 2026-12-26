@@ -7,7 +7,10 @@ How to run:
 - Run `gradle clean build`
 - Add Run/Debug configuration:
   - Main class: com.github.manolo8.darkbot.Bot
-  - Working directory: wherever you unzipped the release
+    - Working directory: wherever you unzipped the release
+
+Linux, macOS and Apple Silicon (Docker + noVNC): see [README-MACOS-LINUX.md](README-MACOS-LINUX.md).
+Launchers: `darkbot.sh` (Linux/macOS) and `DarkBot.command` (macOS double-click).
 
 Distribution & support for the bot can be found over at discord: https://discord.gg/bEFgxCy
 

@@ -13,3 +13,6 @@ dependency-reduced-pom.xml
 /logs
 /lib
 /plugins
+/run
+/docker/data
+.env

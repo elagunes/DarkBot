@@ -48,7 +48,20 @@ public class LibSetup {
     }
 
     private static Lib getLib(String path) {
-        return libraries != null ? libraries.get(path) : null;
+        if (libraries == null || path == null) return null;
+
+        Lib direct = libraries.get(path);
+        if (direct != null) return direct;
+
+        String fileName = Paths.get(path).getFileName().toString();
+        Lib byFileName = libraries.get(fileName);
+        if (byFileName != null) return byFileName;
+
+        for (Lib lib : libraries.values()) {
+            if (lib != null && fileName.equals(Paths.get(lib.path).getFileName().toString()))
+                return lib;
+        }
+        return null;
     }
 
     public static boolean downloadLib(Path path) {
