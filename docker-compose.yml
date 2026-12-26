@@ -1,0 +1,20 @@
+services:
+  darkbot:
+    platform: linux/amd64
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    image: darkbot:linux-amd64
+    container_name: darkbot
+    restart: unless-stopped
+    environment:
+      VNC_PASSWORD: ${VNC_PASSWORD:-}
+      SCREEN_WIDTH: ${SCREEN_WIDTH:-1280}
+      SCREEN_HEIGHT: ${SCREEN_HEIGHT:-800}
+    ports:
+      # Bind to localhost only. noVNC: http://localhost:6080/vnc.html
+      - "127.0.0.1:6080:6080"
+      - "127.0.0.1:5900:5900"
+    volumes:
+      - ./run:/data
+    working_dir: /data
